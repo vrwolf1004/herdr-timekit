@@ -14,7 +14,6 @@ herdr-timekit/
 │   └── todo.md                 improvement list
 └── src/
     ├── timekit.py              entry point: host loop, panel, commands
-    ├── herdr_api.py            herdr CLI and socket helpers
     ├── i18n.py                 language choice and t(key, **values)
     └── locales/<language>.json translated strings (en, ko, ru, fr, es, de, ja)
 ```

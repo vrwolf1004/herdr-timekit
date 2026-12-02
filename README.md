@@ -57,6 +57,8 @@ Timekit pane:
 herdr plugin install vrwolf1004/herdr-timekit
 ```
 
+The plugin also needs the local `herdr-dock-grid` link: `herdr plugin link <path-to-herdr-dock-grid>`.
+
 ## Actions
 
 | Action | What it does |
