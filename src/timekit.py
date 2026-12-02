@@ -1110,6 +1110,24 @@ def cmd_world(args):
     return 0
 
 
+def cmd_world_times(args):
+    """세계 시간마다 한 줄씩 낸다: 시간대 이름, 도시 이름, 현재 시각(HH:MM), 탭으로 나눈다. 잘못된 설정이면 실패한다."""
+    try:
+        config = load_config(args.config)
+    except ValueError as error:
+        print(f"timekit: {error}", file=sys.stderr)
+        return 1
+    now = datetime.now()
+    for name in config.get("timezones", []):
+        city = name.split("/")[-1].replace("_", " ")
+        try:
+            clock = now.astimezone(ZoneInfo(name)).strftime("%H:%M")
+        except (ZoneInfoNotFoundError, ValueError, TypeError):
+            clock = "??"
+        print(f"{name}	{city}	{clock}")
+    return 0
+
+
 def cmd_host(args):
     try:
         return Host(args).run()
@@ -1123,9 +1141,9 @@ def cmd_host(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog=PLUGIN_ID)
     parser.add_argument("command", choices=[
-        "ensure", "stop", "host", "counter-reset",
+        "ensure", "stop", "host", "counter-toggle", "counter-reset",
         "timer-start", "timer-pause", "timer-reset",
-        "world-add", "world-remove", "world-clear", "world-list",
+        "world-add", "world-remove", "world-clear", "world-list", "world-times",
     ])
     parser.add_argument("value", nargs="?", help="time zone name, e.g. Asia/Seoul (world-add, world-remove)")
     parser.add_argument("--state", default=default_state_dir())
@@ -1139,6 +1157,7 @@ def main(argv=None):
         "ensure": cmd_ensure,
         "stop": cmd_stop,
         "host": cmd_host,
+        "counter-toggle": cmd_counter,
         "counter-reset": cmd_counter,
         "timer-start": cmd_timer,
         "timer-pause": cmd_timer,
@@ -1147,6 +1166,7 @@ def main(argv=None):
         "world-remove": cmd_world,
         "world-clear": cmd_world,
         "world-list": cmd_world,
+        "world-times": cmd_world_times,
     }
     try:
         return commands[args.command](args)

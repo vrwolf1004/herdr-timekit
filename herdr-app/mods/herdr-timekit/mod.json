@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "herdr-timekit",
+  "overlay": { "kind": "popup", "width": 360, "height": 420 },
+  "palette": [
+    { "title": "herdr-timekit: open", "command": "mod.open", "args": { "name": "herdr-timekit" }, "words": "herdr-timekit timekit time clock" }
+  ]
+}
