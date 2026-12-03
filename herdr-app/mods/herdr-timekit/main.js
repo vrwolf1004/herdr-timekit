@@ -205,7 +205,7 @@ export default class PluginView extends View {
       .on_key_down((e, cx) => {
         if (e.key === "escape") return closeOverlay(props().overlay);
       })
-      .w(360).h(420).min_h(0).overflow_hidden()
+      .w(360).h_full().min_h(0).overflow_hidden()
       .child(v_flex().flex_1().min_h(0).p(16).gap(14).rounded(30).overflow_hidden().bg(C.surface).shadow_lg()
         // header: gradient-style logo tile, title, green status dot
         .child(h_flex().gap(10).items_center()
