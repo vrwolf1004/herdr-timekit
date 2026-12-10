@@ -44,6 +44,8 @@ Click the timekit pane to focus it, then press:
 | `x` | | | remove the last time zone |
 | `b` | | | change the clock design (cycles through the box styles, saved to `box_style`) |
 
+`Ctrl+H` opens the key help and `Esc` closes it. `Ctrl+Q` asks to quit and `y` quits; `Ctrl+C` does nothing.
+
 Korean keyboard input also works: `ㅅ` for `t`, `ㄱ` for `r`, `ㅈ` for `w`, `ㅊ` for `c`.
 
 The counter display updates from the current tick: while running, its value advances once per second in both the sidebar token and the clock box. Pausing preserves the current value.
@@ -81,6 +83,14 @@ python -X utf8 src/timekit.py <command>
 | `world-list` | List the time zones |
 
 `world-clear` and `world-list` are also herdr actions. Adding and removing need a name, so they are command-line only (and available in the panel with `w` and `x`).
+
+## App window
+
+The window is the `herdr-app` mod. Open it with option 2 of `scripts/open-plugin.bat`, or run `herdr-app do mod.open --name herdr-timekit`.
+
+- `Ctrl+H` opens the key help. `Esc` closes the help and nothing else.
+- `Ctrl+Q` asks "Close this window?". `Enter` closes the window and `Esc` keeps it open. The `✕` button in the header asks the same question.
+- `Esc` closes only an open dialog or list. It never closes the window by itself.
 
 ## Language
 

@@ -1,4 +1,5 @@
 {
+  "quit.confirm": "Quit? Press y to quit, any other key to stay",
   "section.time": "TIME",
   "section.timer": "TIMER",
   "section.counter": "COUNTER",
@@ -33,5 +34,8 @@
   "box.counter": "COUNTER",
   "keys.row1": "[t] start/pause  [r] reset",
   "keys.row2": "[c] start/pause  [0] reset",
-  "keys.row3": "[1-6] preset [w] add [x] remove [b] design"
+  "keys.row3": "[1-6] preset [w] add [x] remove [b] design",
+  "keys.row4": "[Ctrl+H] help  [Ctrl+Q] quit",
+  "help.title": "Keys",
+  "help.body": "[t] timer start/pause  [r] timer reset\n[1]-[6] preset: 10s 30s 1m 20m 30m 1h\n[c] counter start/pause  [0] reset\n[w] add zone  [x] remove last zone\n[b] clock design\nTyping a zone: Enter add, Esc cancel\n[Ctrl+H] help  [Esc] close help\n[Ctrl+Q] quit (press y to confirm)"
 }

@@ -1,4 +1,5 @@
 {
+  "quit.confirm": "¿Salir? Pulsa y para salir, otra tecla para quedarte",
   "section.time": "TIEMPO",
   "section.timer": "TEMPORIZADOR",
   "section.counter": "CONTADOR",
@@ -33,5 +34,8 @@
   "box.counter": "CONTADOR",
   "keys.row1": "[t] iniciar/pausa  [r] reiniciar",
   "keys.row2": "[c] iniciar/pausa  [0] reset",
-  "keys.row3": "[1-6] preajuste  [w] añadir  [x] quitar"
+  "keys.row3": "[1-6] preajuste  [w] añadir  [x] quitar",
+  "keys.row4": "[Ctrl+H] ayuda  [Ctrl+Q] salir",
+  "help.title": "Teclas",
+  "help.body": "[t] temporizador inicio/pausa  [r] reset\n[1]-[6] preajuste: 10s a 1h\n[c] contador inicio/pausa  [0] reset\n[w] añadir zona  [x] quitar la última\n[b] diseño del reloj\nZona: Intro añadir, Esc cancelar\n[Ctrl+H] ayuda  [Esc] cerrar ayuda\n[Ctrl+Q] salir (y para confirmar)"
 }

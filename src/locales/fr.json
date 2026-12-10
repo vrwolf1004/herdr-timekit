@@ -1,4 +1,5 @@
 {
+  "quit.confirm": "Quitter ? y pour quitter, une autre touche pour rester",
   "section.time": "HEURE",
   "section.timer": "MINUTERIE",
   "section.counter": "COMPTEUR",
@@ -33,5 +34,8 @@
   "box.counter": "COMPTEUR",
   "keys.row1": "[t] lancer/pause  [r] réinit.",
   "keys.row2": "[c] lancer/pause  [0] réinit.",
-  "keys.row3": "[1-6] préréglé  [w] ajouter  [x] suppr."
+  "keys.row3": "[1-6] préréglé  [w] ajouter  [x] suppr.",
+  "keys.row4": "[Ctrl+H] aide  [Ctrl+Q] quitter",
+  "help.title": "Touches",
+  "help.body": "[t] minuteur marche/pause  [r] reset\n[1]-[6] préréglage : 10s à 1h\n[c] compteur marche/pause  [0] reset\n[w] ajouter fuseau  [x] supprimer dernier\n[b] style de l'horloge\nSaisie : Entrée ajouter, Échap annuler\n[Ctrl+H] aide  [Échap] fermer l'aide\n[Ctrl+Q] quitter (y pour confirmer)"
 }

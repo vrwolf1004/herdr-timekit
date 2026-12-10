@@ -48,6 +48,7 @@ Timekit pane:
 │  [r] reset             [0] reset             │
 ├──────────────────────────────────────────────┤
 │  [1-6] presets  [w] add clock  [b] style     │
+│  [Ctrl+H] help  [Ctrl+Q] quit                │
 ╰──────────────────────────────────────────────╯
 ```
 

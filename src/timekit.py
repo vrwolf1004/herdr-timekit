@@ -636,6 +636,9 @@ class Host:
         self.input_mode = None
         self.input_text = ""
         self.notice = ""
+        self.quit_asked = False  # Ctrl+Q 를 눌러 종료를 묻는 중인지
+        self.quit_requested = False  # 확인(y)을 받아 루프를 끝낼 때
+        self.help_open = False  # Ctrl+H 도움말 창 (떠 있는 동안만, Esc 로 닫는다)
         self.timer_status = "idle"
         self.timer_label = ""
         self.registered_state = None
@@ -855,10 +858,26 @@ class Host:
 
     def handle_key(self, key, config):
         """상세 화면에서 누른 키를 타이머(t, r)와 카운터(c, +, -, 0)에 반영한다."""
+        if self.quit_asked:  # Ctrl+Q 뒤의 y 만 끝내고, 다른 키는 취소한다
+            self.quit_asked = False
+            self.notice = ""
+            self.quit_requested = key.lower() in ("y", "ㅛ")
+            return
+        if self.help_open:  # 도움말은 Esc 로만 닫는다
+            if key == ESC:
+                self.help_open = False
+            return
+        if key == "\x11":  # Ctrl+Q
+            self.quit_asked = True
+            self.notice = t("quit.confirm")
+            return
         now = time.time()
         default_seconds = timer_default_seconds(config)
         if self.input_mode:
             self.handle_input(key, config)
+            return
+        if key == BS:  # Ctrl+H 는 Backspace 와 같은 글자(\x08)다. 입력 줄에서는 지우기로 쓰고, 그 밖에서는 도움말을 연다
+            self.help_open = True
             return
         if key in TIMER_PRESETS:
             if self.timer_is_running(now):
@@ -896,6 +915,11 @@ class Host:
 
     def draw(self, tokens):
         inner = PANEL_INNER
+        if self.help_open:
+            help_rows = [panel_row("  " + dim_keys(line)) for line in t("help.body").split("\n")]
+            self.paint(["╭" + "─" * inner + "╮", panel_row(center(t("help.title"), inner - 1)),
+                        "├" + "─" * inner + "┤", *help_rows, "╰" + "─" * inner + "╯"])
+            return
         world_rows = [panel_row("🌐 " + pad_to(t("row.world"), 9) + self.world_lines[0])]
         world_rows += [panel_row(" " * 12 + line) for line in self.world_lines[1:]]
         status = {"idle": "ready"}.get(self.timer_status, self.timer_status)
@@ -919,6 +943,7 @@ class Host:
             panel_row("  " + dim_keys(t("keys.row1"))),
             panel_row("  " + dim_keys(t("keys.row2"))),
             panel_row("  " + dim_keys(t("keys.row3"))),
+            panel_row("  " + dim_keys(t("keys.row4"))),
             "╰" + "─" * inner + "╯",
         ]
         if self.mark:
@@ -930,6 +955,9 @@ class Host:
             lines.append(f"  {self.notice}")
         if self.config_error:
             lines += ["", f"  {t('config.error')}: {self.config_error}"]
+        self.paint(lines)
+
+    def paint(self, lines):
         # 같은 자리에 덮어쓴다. 화면을 지우면 터미널 스크롤백에 이전 프레임이 쌓인다.
         painted = "\n".join(line + "\x1b[K" for line in lines)
         sys.stdout.write("\x1b[H" + painted + "\x1b[J")
@@ -941,7 +969,8 @@ class Host:
         restore_terminal = enter_key_mode()
         tick = 0
         try:
-            while self.state.read("stop") is None and self.socket_failures < MAX_SOCKET_FAILURES:
+            while (self.state.read("stop") is None and self.socket_failures < MAX_SOCKET_FAILURES
+                   and not self.quit_requested):
                 self.state.touch_heartbeat()
                 now = time.time()
                 config = self.settings()
@@ -958,6 +987,8 @@ class Host:
                     if key:
                         self.handle_key(key, config)
                         self.draw(self.tokens(time.time(), config))
+                        if self.quit_requested:
+                            break
                     else:
                         time.sleep(0.1)
         finally:
@@ -979,6 +1010,10 @@ def enter_key_mode():
         fd = sys.stdin.fileno()
         saved = termios.tcgetattr(fd)
         tty.setcbreak(fd)
+        attrs = termios.tcgetattr(fd)
+        attrs[0] &= ~termios.IXON  # Ctrl+Q 가 터미널 흐름 제어(XON)로 먹히지 않게 끈다
+        attrs[3] &= ~termios.ISIG  # Ctrl+C 는 종료 신호가 아니라 키(\x03)로 받아 무시한다. 종료는 Ctrl+Q 뿐
+        termios.tcsetattr(fd, termios.TCSANOW, attrs)
     except (OSError, ValueError, ImportError):
         return lambda: None
     return lambda: termios.tcsetattr(fd, termios.TCSADRAIN, saved)
@@ -1129,10 +1164,14 @@ def cmd_world_times(args):
 
 
 def cmd_host(args):
-    try:
-        return Host(args).run()
-    except KeyboardInterrupt:
-        return 0
+    return Host(args).run()
+
+
+def cmd_help(args):
+    """도움말 창 내용: 첫 줄은 제목, 다음 줄부터 본문. GUI 창이 이 출력을 읽어 같은 문구를 보여 준다."""
+    print(t("help.title"))
+    print(t("help.body"))
+    return 0
 
 
 # ---------------------------------------------------------------- main
@@ -1143,7 +1182,7 @@ def main(argv=None):
     parser.add_argument("command", choices=[
         "ensure", "stop", "host", "counter-toggle", "counter-reset",
         "timer-start", "timer-pause", "timer-reset",
-        "world-add", "world-remove", "world-clear", "world-list", "world-times",
+        "world-add", "world-remove", "world-clear", "world-list", "world-times", "help",
     ])
     parser.add_argument("value", nargs="?", help="time zone name, e.g. Asia/Seoul (world-add, world-remove)")
     parser.add_argument("--state", default=default_state_dir())
@@ -1167,6 +1206,7 @@ def main(argv=None):
         "world-clear": cmd_world,
         "world-list": cmd_world,
         "world-times": cmd_world_times,
+        "help": cmd_help,
     }
     try:
         return commands[args.command](args)

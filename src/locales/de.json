@@ -1,4 +1,5 @@
 {
+  "quit.confirm": "Beenden? y zum Beenden, andere Taste zum Bleiben",
   "section.time": "ZEIT",
   "section.timer": "TIMER",
   "section.counter": "ZÄHLER",
@@ -33,5 +34,8 @@
   "box.counter": "ZÄHLER",
   "keys.row1": "[t] Start/Pause  [r] Reset",
   "keys.row2": "[c] Start/Pause  [0] Reset",
-  "keys.row3": "[1-6] Voreinst.  [w] +  [x] −  [b] Design"
+  "keys.row3": "[1-6] Voreinst.  [w] +  [x] −  [b] Design",
+  "keys.row4": "[Ctrl+H] Hilfe  [Ctrl+Q] Beenden",
+  "help.title": "Tasten",
+  "help.body": "[t] Timer Start/Pause  [r] Timer reset\n[1]-[6] Voreinstellung: 10s bis 1h\n[c] Zähler Start/Pause  [0] Zähler reset\n[w] Zone hinzufügen  [x] letzte entfernen\n[b] Uhrendesign\nEingabe: Enter hinzufügen, Esc abbrechen\n[Ctrl+H] Hilfe  [Esc] Hilfe schließen\n[Ctrl+Q] Beenden (y zum Bestätigen)"
 }

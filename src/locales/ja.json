@@ -1,4 +1,5 @@
 {
+  "quit.confirm": "終了しますか？ y で終了、他のキーで取り消し",
   "section.time": "時間",
   "section.timer": "タイマー",
   "section.counter": "カウンター",
@@ -33,5 +34,8 @@
   "box.counter": "カウンター",
   "keys.row1": "[t] 開始/停止  [r] リセット",
   "keys.row2": "[c] 開始/停止  [0] リセット",
-  "keys.row3": "[1-6] 設定 [w] 追加 [x] 削除 [b] デザイン"
+  "keys.row3": "[1-6] 設定 [w] 追加 [x] 削除 [b] デザイン",
+  "keys.row4": "[Ctrl+H] ヘルプ  [Ctrl+Q] 終了",
+  "help.title": "キー一覧",
+  "help.body": "[t] タイマー開始/一時停止  [r] リセット\n[1]-[6] プリセット: 10秒〜1時間\n[c] カウンター開始/停止  [0] リセット\n[w] 都市を追加  [x] 最後の都市を削除\n[b] 時計のデザイン\n入力中: Enter 追加、Esc 取消\n[Ctrl+H] ヘルプ  [Esc] ヘルプを閉じる\n[Ctrl+Q] 終了 (y で確定)"
 }

@@ -4,7 +4,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { exec, readTextFile, theme, props, closeOverlay } from "herdr";
+import { exec, readTextFile, theme, props, openOverlay, closeOverlay } from "herdr";
 
 const TK = "C:/work/app/herdr-timekit/src/timekit.py";
 
@@ -63,11 +63,16 @@ function talk(cmd, cx, label, args = []) {
   });
 }
 
+const askClose = () => openOverlay({ mod: "confirm", kind: "dialog", props: { title: "Close this window?", detail: "Enter closes it. Esc keeps it open.", command: { name: "overlay.close", args: { id: props().overlay } } } });
+
 export default class PluginView extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
     this.now = new Date();
     this.status = "ready";
+    this.helpOpen = false; // Ctrl+H opens the key help; Esc closes it (and only it)
+    this.helpTitle = "";
+    this.helpLines = []; // filled from `timekit.py help`, the same text the TUI shows
     this.tab = "clock"; // clock, timer, counter or world
     this.worlds = null; // null until the world list is asked for
     this.autoRefresh = false; // re-read the world list every 30 seconds while the World tab is open
@@ -97,6 +102,19 @@ export default class PluginView extends View {
     if (!v) return;
     this.zone.set_value("");
     talk.call(this, "world-add", cx, "world add", [v]);
+  }
+
+  // Opens the help panel and reads its title and lines from timekit.py help (first line = title).
+  openHelp(cx) {
+    this.helpOpen = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await exec("python", ["-X", "utf8", TK, "help"], { timeout: 15000 }).catch(() => ({ stdout: "" }));
+      const lines = (r.stdout ?? "").trim().split("\n");
+      this.helpTitle = lines[0] ?? "";
+      this.helpLines = lines.slice(1);
+      cx.notify();
+    });
   }
 
   selectTab(key, cx) {
@@ -199,11 +217,21 @@ export default class PluginView extends View {
       ];
     }
 
+    // Help panel laid over the whole view; only Esc closes it.
+    const helpPanel = v_flex().id("herdr-timekit-help").absolute().inset_0().p(16).gap(10).rounded(30).bg(C.card).shadow_lg()
+      .child(div().text_size(16).font_bold().text_color(C.ink).child(this.helpTitle))
+      .children(this.helpLines.map((line) => div().text_size(13).text_color(C.ink).child(line)));
+
     return v_flex()
       .id("herdr-timekit")
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
-        if (e.key === "escape") return closeOverlay(props().overlay);
+        if (this.helpOpen) {
+          if (e.key === "escape") { this.helpOpen = false; cx.notify(); }
+          return;
+        }
+        if (e.keystroke === "ctrl-h") return this.openHelp(cx);
+        if (e.keystroke === "ctrl-q") return askClose();
       })
       .w(360).h_full().min_h(0).overflow_hidden()
       .child(v_flex().flex_1().min_h(0).p(16).gap(14).rounded(30).overflow_hidden().bg(C.surface).shadow_lg()
@@ -212,10 +240,13 @@ export default class PluginView extends View {
           .child(div().w(28).h(28).rounded(9).flex().items_center().justify_center().bg(C.blue)
             .child(svg("mods/herdr-timekit/icon.svg").size(14).text_color(C.white)))
           .child(div().flex_1().text_size(16).font_bold().text_color(C.ink).child("Timekit"))
+          .child(div().id("herdr-timekit-close").w(24).h(24).rounded(8).flex().items_center().justify_center()
+            .text_color(C.muted).text_size(14).on_click((_e, cx) => askClose()).child("✕"))
           .child(div().w(8).h(8).rounded(4).bg(C.green)))
         .child(h_flex().gap(6).children(["clock", "timer", "counter", "world"].map(tab)))
         .child(div().h(1).bg(C.line))
         .child(v_flex().h(250).min_h(0).gap(12).overflow_hidden().children(body))
-        .child(div().text_size(11).text_color(C.muted).truncate().child(this.status)));
+        .child(div().text_size(11).text_color(C.muted).truncate().child(this.status))
+        .when(this.helpOpen, (el) => el.child(helpPanel)));
   }
 }
