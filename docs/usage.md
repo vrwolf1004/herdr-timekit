@@ -55,10 +55,22 @@ The counter display updates from the current tick: while running, its value adva
 Add time zones from the panel with `w`, or from the command line:
 
 ```sh
-python -X utf8 src/timekit.py world-add Seoul
-python -X utf8 src/timekit.py world-remove Asia/Seoul
-python -X utf8 src/timekit.py world-list
-python -X utf8 src/timekit.py world-clear
+# Windows
+python -X utf8 src/extend/timekit.py world-add Seoul
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-add Seoul
+# Windows
+python -X utf8 src/extend/timekit.py world-remove Asia/Seoul
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-remove Asia/Seoul
+# Windows
+python -X utf8 src/extend/timekit.py world-list
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-list
+# Windows
+python -X utf8 src/extend/timekit.py world-clear
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-clear
 ```
 
 Enter a city name such as `Seoul` or `New York`, or an IANA time zone name such as `America/New_York`. City names are matched against the IANA list. Letter case does not matter (`seoul`, `Seoul`, and `SEOUL` all work). On Windows, install `tzdata` for world clocks to work.
@@ -68,7 +80,10 @@ Enter a city name such as `Seoul` or `New York`, or an IANA time zone name such 
 Run from the plugin folder:
 
 ```sh
-python -X utf8 src/timekit.py <command>
+# Windows
+python -X utf8 src/extend/timekit.py <command>
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py <command>
 ```
 
 | Command | What it does |
@@ -91,6 +106,18 @@ The window is the `herdr-app` mod. Open it with option 2 of `scripts/open-plugin
 - `Ctrl+H` opens the key help. `Esc` closes the help and nothing else.
 - `Ctrl+Q` asks "Close this window?". `Enter` closes the window and `Esc` keeps it open. The `✕` button in the header asks the same question.
 - `Esc` closes only an open dialog or list. It never closes the window by itself.
+
+## Platform differences
+
+Commands follow `herdr-plugin.toml`: Windows uses `python`, Linux and macOS use `python3`. "Checked" means unit tests or a run on Windows; "code" means read from the source, not run; "not run" means not checked on that system.
+
+| Item | Windows | Linux / macOS |
+|---|---|---|
+| Quit (`Ctrl+Q`, then `y`) | Checked by unit tests. | `enter_key_mode` turns off XON and ISIG in terminal mode, and `Ctrl+Q` works (code). Not run. |
+| Ctrl+C | Read as `` and ignored (unit tests). | ISIG is off, so Ctrl+C arrives as `` and is ignored (code). Not run. |
+| Ctrl+H (help) | Opens help when the input line is not active. The Backspace key also sends `` on Windows, so Backspace outside the input line also opens help (code, msvcrt behaviour). Not run. | Ctrl+H sends ``, while the Backspace key usually sends ``, so the two keys differ (code). Not verified. |
+| Esc | Closes help, cancels the zone input, otherwise does nothing (unit tests). | Same key handling (code). Not run. |
+| herdr window (GUI) | `Ctrl+H` opens help, `Esc` closes help, `Ctrl+Q` and ✕ ask before closing the window (code). | Ctrl stays Ctrl on macOS, because the platform modifier is `cmd` (gpui-kit, code). Not run on macOS. |
 
 ## Language
 

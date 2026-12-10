@@ -6,9 +6,7 @@ SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 sys.path.insert(0, SRC)
 os.environ.setdefault("HERDR_TIMEKIT_LANG", "en")
 
-import timekit  # noqa: E402
-
-
+from extend import timekit  # noqa: E402
 class QuitConfirmTest(unittest.TestCase):
     def make_host(self):
         host = timekit.Host.__new__(timekit.Host)

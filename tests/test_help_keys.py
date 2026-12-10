@@ -9,9 +9,7 @@ SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 sys.path.insert(0, SRC)
 os.environ.setdefault("HERDR_TIMEKIT_LANG", "en")
 
-import timekit  # noqa: E402
-
-
+from extend import timekit  # noqa: E402
 class HelpKeyTest(unittest.TestCase):
     def make_host(self):
         host = timekit.Host.__new__(timekit.Host)
@@ -36,10 +34,17 @@ class HelpKeyTest(unittest.TestCase):
         host = self.make_host()
         host.help_open = True
         host.handle_key("t", {})
-        host.handle_key("\x11", {})  # Ctrl+Q does not start a quit prompt behind the help
         self.assertTrue(host.help_open)
         self.assertFalse(host.quit_asked)
-        self.assertFalse(host.quit_requested)
+
+    def test_ctrl_q_while_help_open_asks_to_quit(self):
+        host = self.make_host()
+        host.help_open = True
+        host.handle_key("", {})  # Ctrl+Q closes the help and asks, so the prompt is visible
+        self.assertFalse(host.help_open)
+        self.assertTrue(host.quit_asked)
+        host.handle_key("y", {})
+        self.assertTrue(host.quit_requested)
 
     def test_backspace_in_world_input_erases_instead_of_help(self):
         host = self.make_host()

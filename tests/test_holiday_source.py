@@ -9,9 +9,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
 
-import holiday_source as hs  # noqa: E402
-
-
+from extend import holiday_source as hs  # noqa: E402
 def fake_year(year, country):
     return {f"{year}-01-01": {"date": f"{year}-01-01", "emoji": "🎉", "name": "새해", "name_en": "New Year's Day"}}
 

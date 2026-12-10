@@ -21,24 +21,28 @@
 import argparse
 import json
 import os
-import re
 import select
 import sys
 import threading
 import time
-import unicodedata
 from datetime import datetime
 import zoneinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import grid_path  # noqa: F401  (herdr-dock-grid on sys.path, before herdr_api)
-import herdr_api
+# 파일을 직접 실행하면 src 가 import 경로에 없으므로 먼저 넣는다.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from extend import grid_path  # noqa: F401  (herdr-dock-grid on sys.path, before herdr_api)
+from dockgrid_extend import herdr_api
 
 
-import dock_layout as dock
-import holiday_source
-import i18n
-from i18n import t
+from dockgrid_core import dock_layout as dock
+from extend import holiday_source
+from extend import i18n
+from extend.i18n import t
+from core.text import display_width, dim_keys, pad_to, panel_row, center, PANEL_INNER  # noqa: F401  (다른 모듈이 timekit.<이름> 으로 쓰는 것도 있어 다시 내보낸다)
+from core.clock import format_seconds, timer_text, expire_timer, timer_start, counter_value, counter_toggle, timer_pause, timer_reset, timer_bar, timer_default_seconds, now_text, PROGRESS_WIDTH, DEFAULT_TIMER_SECONDS, TIMER_PRESETS, NOW_STYLES, DEFAULT_NOW_STYLE, TIMER_STATUS_TEXT  # noqa: F401  (다른 모듈이 timekit.<이름> 으로 쓰는 것도 있어 다시 내보낸다)
+from core.holidays import valid_holiday, holiday_mark  # noqa: F401  (다른 모듈이 timekit.<이름> 으로 쓰는 것도 있어 다시 내보낸다)
 
 # 입력줄에서 쓰는 제어 문자
 CR = chr(13)
@@ -51,7 +55,7 @@ PLUGIN_ID = "herdr-timekit"
 SOURCE = f"plugin:{PLUGIN_ID}"
 # 하단 고정 블록을 두는 공용 workspace. feedbag, stockpulse 와 같은 이름을 쓴다.
 DOCK_LABEL = "herdr-dock"
-# 도크 블록이 3개일 때 빈 4번째 칸에 띄우는 소개 pane 의 이름 (정의는 intro.py 에 있다)
+# 도크 블록이 3개일 때 빈 4번째 칸에 띄우는 소개 pane 의 이름 (소개 스크립트는 herdr-dock-grid 의 공용 파일이다)
 INTRO_LABEL = "herdr-dock-intro"
 INTRO_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intro.py")
 AGENT_ID = "timekit"
@@ -62,25 +66,6 @@ HEARTBEAT_STALE_SECONDS = 10  # 이보다 오래 heartbeat 가 없으면 host �
 TOKEN_TTL_MS = 15_000         # host 가 죽으면 토큰이 이 시간 뒤 사라진다
 LAYOUT_EVERY_TICKS = 5        # 맨 아래 위치 확인, agent 재등록 주기
 MAX_SOCKET_FAILURES = 10
-DEFAULT_TIMER_SECONDS = 1500
-# 키 1~6 으로 고르는 타이머 프리셋 (초)
-TIMER_PRESETS = {"1": 10, "2": 30, "3": 60, "4": 1200, "5": 1800, "6": 3600}
-# now_style 설정으로 고르는 현재 시간 표시 형식. 초는 표시하지 않는다. 모르는 값이면 기본(hm)을 쓴다.
-# kor12 는 한국어 오전/오후 표기라 아래 now_text 에서 따로 만든다.
-NOW_STYLES = {
-    "hm": "%H:%M",
-    "12h": "%I:%M %p",
-    "date": "%m/%d %H:%M",
-    "week": "%a %H:%M",
-    "dateweek": "%m/%d %a %H:%M",
-    "compact": "%H%M",
-    "ymd": "%Y-%m-%d",
-    "ymdhm": "%Y-%m-%d %H:%M",
-    "kor12": None,
-    "full_kor": None,
-    "full_en": None,
-}
-DEFAULT_NOW_STYLE = "hm"
 # herdr-sidebar 는 포커스된 탭마다 사이드바를 자동으로 띄운다. dock 에 뜨면 잠시 뒤 숨기기 키(b)를 보낸다.
 SIDEBAR_TOKEN_PREFIX = "herdr-sidebar"
 SIDEBAR_HIDE_KEY = "b"
@@ -123,55 +108,6 @@ def load_config(config_dir):
     if not isinstance(loaded, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return loaded
-
-
-def display_width(text):
-    """터미널에서 차지하는 칸 수. 한글과 전각 문자는 두 칸으로 세고, 색 코드는 세지 않는다."""
-    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
-    return sum(2 if unicodedata.east_asian_width(char) in ("W", "F") else 1 for char in text)
-
-
-def dim_keys(text):
-    """줄마다 첫 [ 부터 끝까지, 단축키 안내를 회색으로 한다."""
-    lines = []
-    for line in text.split("\n"):
-        index = line.find("[")
-        lines.append(line if index < 0 else line[:index] + "\x1b[2m" + line[index:] + "\x1b[0m")
-    return "\n".join(lines)
-
-
-PANEL_INNER = 46
-PROGRESS_WIDTH = 16
-TIMER_STATUS_TEXT = {"idle": "ready", "running": "running", "paused": "paused", "done": "done"}
-
-
-def pad_to(text, width):
-    return text + " " * max(0, width - display_width(text))
-
-
-def panel_row(text):
-    """패널 한 줄. 양쪽 테두리 사이를 PANEL_INNER 칸으로 맞춘다."""
-    return "│ " + pad_to(text, PANEL_INNER - 1) + "│"
-
-
-def timer_bar(timer, now, default_seconds, width=PROGRESS_WIDTH):
-    """남은 시간을 막대로 보여 준다. 기본 시간이 모두 남아 있으면 가득 찬다."""
-    if timer["status"] == "running":
-        remaining = max(0.0, timer["end_at"] - now)
-    elif timer["status"] == "done":
-        remaining = 0.0
-    else:
-        remaining = float(timer["remaining"])
-    total = timer.get("total", default_seconds)
-    fraction = min(1.0, remaining / total) if total else 0.0
-    filled = round(fraction * width)
-    return "█" * filled + "░" * (width - filled)
-
-
-def center(text, width):
-    space = width - display_width(text)
-    left = space // 2
-    return " " * left + text + " " * (space - left)
 
 
 # box_style 설정으로 고르는 시계 테두리 모양. corners 는 왼위, 오른위, 왼아래, 오른아래 순서다.
@@ -221,24 +157,12 @@ def watch_lines(moment, mark, box_style=DEFAULT_BOX_STYLE, timer_label=None, cou
     ]
 
 
-def valid_holiday(entry):
-    """날짜는 YYYY-MM-DD 로 실제 있는 날이고, emoji 와 name 은 문자열이어야 한다. 아니면 이유를 돌려준다."""
-    if not isinstance(entry, dict):
-        return "not an object"
-    try:
-        datetime.strptime(str(entry.get("date")), "%Y-%m-%d")
-    except ValueError:
-        return f"bad date {entry.get('date')!r}"
-    if not isinstance(entry.get("emoji"), str) or not isinstance(entry.get("name"), str):
-        return "emoji and name must be strings"
-    return None
-
-
 def load_holidays(path=None):
     """holidays.json 을 읽어 날짜(YYYY-MM-DD) → 휴일 항목 사전을 만든다. 파일이 없거나 고장나면 빈 사전이다.
     형식이 틀린 항목은 건너뛰고 stderr 에 이유를 한 줄씩 남긴다."""
     if path is None:
-        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "holidays.json")
+        # 이 파일은 extend 안에 있으므로 저장소 루트는 세 단계 위다.
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "holidays.json")
     try:
         with open(path, encoding="utf-8") as file:
             entries = json.load(file).get("holidays", [])
@@ -252,37 +176,6 @@ def load_holidays(path=None):
             continue
         holidays[entry["date"]] = entry
     return holidays
-
-
-def holiday_mark(moment, config, holidays):
-    """오늘이 휴일이면 그 항목을, 아니면 None 을 돌려준다. holiday_theme 을 false 로 두면 항상 None."""
-    if not config.get("holiday_theme", True):
-        return None
-    return holidays.get(moment.strftime("%Y-%m-%d"))
-
-
-def now_text(moment, config):
-    """현재 시간 토큰. digital 형식 문자열."""
-    style = config.get("now_style", DEFAULT_NOW_STYLE)
-    if style not in NOW_STYLES:
-        style = DEFAULT_NOW_STYLE
-    if style == "kor12":
-        period = "오전" if moment.hour < 12 else "오후"
-        return f"{period} {moment.hour % 12 or 12}:{moment.minute:02d}"
-    if style == "full_kor":
-        period = "오전" if moment.hour < 12 else "오후"
-        return f"{moment:%Y-%m-%d} {period} {moment.hour % 12 or 12}시 {moment.minute}분"
-    if style == "full_en":
-        period = "AM" if moment.hour < 12 else "PM"
-        return f"{moment:%Y-%m-%d} {period} {moment.hour % 12 or 12}:{moment.minute:02d}"
-    return moment.strftime(NOW_STYLES[style])
-
-
-def timer_default_seconds(config):
-    value = config.get("default_timer_seconds", DEFAULT_TIMER_SECONDS)
-    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-        return value
-    return DEFAULT_TIMER_SECONDS
 
 
 HOST_LOG_MAX_BYTES = 1024 * 1024  # host.log 가 이 크기를 넘으면 host.log.1 로 옮기고 새로 쓴다 (host.log.1 은 덮어쓴다)
@@ -377,28 +270,6 @@ class State:
 # ---------------------------------------------------------------- 표시 값
 
 
-def format_seconds(seconds):
-    seconds = int(seconds)
-    hours, rest = divmod(seconds, 3600)
-    minutes, secs = divmod(rest, 60)
-    if hours:
-        return f"{hours}:{minutes:02d}:{secs:02d}"
-    return f"{minutes:02d}:{secs:02d}"
-
-
-def timer_text(timer, now):
-    """사이드바에 보일 타이머 값. 실행 중이면 ▶, 멈춤이면 ||, 끝났으면 done 을 붙인다."""
-    status = timer["status"]
-    if status == "running":
-        remaining = max(0.0, timer["end_at"] - now)
-        return f"▶ {format_seconds(remaining)}"
-    if status == "done":
-        return "done"
-    if status == "paused":
-        return f"|| {format_seconds(timer['remaining'])}"
-    return format_seconds(timer["remaining"])
-
-
 def world_text(timezones):
     """설정된 시간대마다 약어와 현재 시각을 한 줄로 이어 붙인다. 잘못된 이름은 ?? 로 표시한다."""
     parts = []
@@ -430,47 +301,6 @@ def world_lines(zones, limit=4):
     if len(zones) > limit:
         rows.append(f"+{len(zones) - limit} more")
     return rows
-
-
-def expire_timer(timer, now):
-    """실행 중인 타이머가 끝 시각을 지났으면 done 으로 바꾼다. 바뀌었으면 True 를 돌려준다."""
-    if timer["status"] == "running" and now >= timer["end_at"]:
-        timer.update({"status": "done", "remaining": 0, "end_at": None})
-        return True
-    return False
-
-
-def timer_start(timer, now, default_seconds):
-    if timer["status"] == "running":
-        return timer
-    remaining = timer["remaining"] if timer["status"] in ("idle", "paused") else default_seconds
-    total = timer.get("total", remaining) if timer["status"] in ("idle", "paused") else remaining
-    return {"status": "running", "remaining": remaining, "end_at": now + remaining, "total": total}
-
-
-def counter_value(counter, now):
-    """카운터 값. 실행 중이면 시작한 뒤 지난 초만큼 올라간다."""
-    if counter["started_at"] is None:
-        return int(counter["value"])
-    return int(counter["value"] + (now - counter["started_at"]))
-
-
-def counter_toggle(counter, now):
-    """카운터를 시작하거나 멈춘다. 멈출 때 지금까지 올라간 값을 저장한다."""
-    if counter["started_at"] is None:
-        return {"value": counter["value"], "started_at": now}
-    return {"value": counter_value(counter, now), "started_at": None}
-
-
-def timer_pause(timer, now):
-    if timer["status"] != "running":
-        return timer
-    remaining = max(0.0, timer["end_at"] - now)
-    return {"status": "paused", "remaining": remaining, "end_at": None, "total": timer.get("total", remaining)}
-
-
-def timer_reset(default_seconds):
-    return {"status": "idle", "remaining": default_seconds, "end_at": None, "total": default_seconds}
 
 
 # ---------------------------------------------------------------- workspace / pane
@@ -863,13 +693,14 @@ class Host:
             self.notice = ""
             self.quit_requested = key.lower() in ("y", "ㅛ")
             return
-        if self.help_open:  # 도움말은 Esc 로만 닫는다
-            if key == ESC:
-                self.help_open = False
-            return
-        if key == "\x11":  # Ctrl+Q
+        if key == "":  # Ctrl+Q: 도움말이 떠 있어도 확인을 묻는다. 확인 줄이 보이도록 도움말을 먼저 닫는다
+            self.help_open = False
             self.quit_asked = True
             self.notice = t("quit.confirm")
+            return
+        if self.help_open:  # 그 밖의 키는 도움말이 떠 있는 동안 무시하고, Esc 만 닫는다
+            if key == ESC:
+                self.help_open = False
             return
         now = time.time()
         default_seconds = timer_default_seconds(config)

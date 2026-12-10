@@ -9,8 +9,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
 os.environ.setdefault("HERDR_TIMEKIT_LANG", "en")
 
-import timekit  # noqa: E402
-
+from extend import timekit  # noqa: E402
 INPUTS = [
     "Seoul", "new york", "NEW YORK", "  Paris  ", "asia/seoul", "ASIA/SEOUL", "Asia/Seoul",
     "europe/paris", "America/New_York", "new_york", "utc", "UTC", "Nowhere", "nosuchcity", "", "   ",

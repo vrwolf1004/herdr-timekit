@@ -55,10 +55,22 @@ timekit pane을 클릭해 포커스를 준 뒤 누르세요.
 패널에서 `w`로 추가하거나 명령줄에서 추가할 수 있습니다.
 
 ```sh
-python -X utf8 src/timekit.py world-add Seoul
-python -X utf8 src/timekit.py world-remove Asia/Seoul
-python -X utf8 src/timekit.py world-list
-python -X utf8 src/timekit.py world-clear
+# Windows
+python -X utf8 src/extend/timekit.py world-add Seoul
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-add Seoul
+# Windows
+python -X utf8 src/extend/timekit.py world-remove Asia/Seoul
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-remove Asia/Seoul
+# Windows
+python -X utf8 src/extend/timekit.py world-list
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-list
+# Windows
+python -X utf8 src/extend/timekit.py world-clear
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-clear
 ```
 
 `Seoul`이나 `New York` 같은 도시 이름, 또는 `America/New_York` 같은 IANA 시간대 이름을 입력할 수 있습니다. 도시 이름은 IANA 목록에서 찾으며, 대소문자는 구분하지 않습니다(`seoul`, `Seoul`, `SEOUL` 모두 가능). Windows에서는 세계 시간을 쓰려면 `tzdata`를 설치하세요.
@@ -68,7 +80,10 @@ python -X utf8 src/timekit.py world-clear
 플러그인 폴더에서 실행합니다.
 
 ```sh
-python -X utf8 src/timekit.py <명령>
+# Windows
+python -X utf8 src/extend/timekit.py <명령>
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py <명령>
 ```
 
 | 명령 | 하는 일 |
@@ -91,6 +106,18 @@ python -X utf8 src/timekit.py <명령>
 - `Ctrl+H`는 키 도움말을 엽니다. `Esc`는 도움말만 닫고 그 밖의 일은 하지 않습니다.
 - `Ctrl+Q`는 "이 창을 닫을까요?"라고 묻습니다. `Enter`는 창을 닫고 `Esc`는 창을 그대로 둡니다. 헤더의 `✕` 버튼도 같은 질문을 합니다.
 - `Esc`는 열린 대화상자나 목록만 닫습니다. 창을 닫지는 않습니다.
+
+## 운영체제별 차이
+
+명령은 `herdr-plugin.toml`과 같습니다. Windows는 `python`, Linux와 macOS는 `python3`을 씁니다. "확인"은 단위 테스트나 Windows에서 실행한 결과이고, "코드"는 소스만 읽은 것, "미검증"은 그 시스템에서 확인하지 않은 것입니다.
+
+| 항목 | Windows | Linux / macOS |
+|---|---|---|
+| 종료(`Ctrl+Q`, 그다음 `y`) | 단위 테스트로 확인. | `enter_key_mode`가 터미널 모드에서 XON과 ISIG를 꺼서 `Ctrl+Q`가 동작합니다(코드). 미검증. |
+| Ctrl+C | ``으로 받아 무시합니다(단위 테스트). | ISIG가 꺼져 있어 Ctrl+C는 ``으로 들어와 무시됩니다(코드). 미검증. |
+| Ctrl+H (도움말) | 입력 줄이 활성화되지 않은 상태에서 도움말을 엽니다. Windows에서는 Backspace 키도 ``을 보내서 입력 줄 밖의 Backspace도 도움말을 엽니다(코드, msvcrt 동작). 미검증. | Ctrl+H 는 ``, Backspace 키는 보통 ``를 보내서 두 키가 다릅니다(코드). 미검증. |
+| Esc | 도움말을 닫고, 시간대 입력을 취소하며, 그 밖에는 아무 일도 하지 않습니다(단위 테스트). | 같은 키 처리(코드). 미검증. |
+| herdr 창(GUI) | `Ctrl+H`로 도움말, `Esc`로 도움말 닫기, `Ctrl+Q`와 ✕ 로 창 닫기 확인(코드). | macOS 의 플랫폼 수식키는 `cmd`(gpui-kit)라서 Ctrl 은 그대로 Ctrl 입니다(코드). macOS 에서는 미검증. |
 
 ## 언어
 

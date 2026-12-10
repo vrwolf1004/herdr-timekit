@@ -1,0 +1,293 @@
+## 2026-12-10 테스트 실행 (core/extend 정리 후)
+
+- 대상: herdr-timekit (브랜치 main, 작업 트리 기준)
+- 테스트 명령: `python -m unittest discover -s tests`. docs 에 timekit 전용 테스트 명령이 없어 radio, tetris 와 같은 방식으로 실행했다 (추측).
+- 기타 검사: `herdr-app check herdr-app/mods/herdr-timekit`, `node --check` (JS 2개를 .mjs 사본으로 복사해 ESM 문법 검사), 짧은 실행 (`--help`, `world-times`)
+- 확인 환경 두 가지: (1) 실제 환경 = 현재 herdr-dock-grid (`herdr plugin list` 가 가리키는 폴더). (2) 검증용 = herdr-dock-grid 의 예전 평평한 구조(src/dock_layout.py, src/herdr_api.py) 스냅샷을 `HERDR_BIN_PATH` 로 가짜 herdr 를 띄워 가리킨 환경. (2) 는 코드 확인용이며 실제 설치 상태가 아니다.
+
+### 항목별 결과
+
+| 항목 | 명령 | 결과 |
+|---|---|---|
+| 단위 테스트 (실제 환경) | unittest discover | 실패: 23 실행, ERROR 6 (test_config_save, test_help_keys, test_host_log, test_quit_confirm, test_resolve_zone_cache, test_timekit) |
+| 단위 테스트 (검증 환경) | 위와 같음, HERDR_BIN_PATH=가짜 herdr | 통과: 62 실행, OK |
+| herdr-app check | `herdr-app check herdr-app/mods/herdr-timekit` | 통과 (check passed) |
+| node --check | mods/herdr-timekit/core.js, main.js | 통과 2/2 |
+| 진입점 --help (검증 환경) | `python src/timekit.py --help` | 통과 (exit 0) |
+| 진입점 --help (실제 환경) | `python src/timekit.py --help` | 실패: ModuleNotFoundError: No module named 'herdr_api' |
+| world-times (검증 환경) | `python src/timekit.py world-times` | 통과 (시간대별 한 줄 출력, exit 0) |
+
+### 실패 원인과 위치
+
+1. 실제 환경의 ERROR 6건: 테스트 모듈 import 실패. 발생 위치는 `src/extend/timekit.py` 의 `herdr_api` / `dock_layout` import (`grid_path` 가 가리킨 dock-grid 폴더에 해당 모듈이 없다). 원인은 위와 같은 dock-grid 구조 변경과 `core`/`extend` 패키지 이름 충돌. 코드는 고치지 않았다.
+2. 검증 환경 결과: 62개 모두 통과.
+
+### 비고
+- 실제 환경 실패는 dock-grid 쪽 변경에서 온다.
+- 검증 환경 결과는 코드 자체가 동작하는지 보기 위한 것이며, 실제 herdr 설치에서 통과한 것이 아니다.
+
+## 2026-12-10 키 동작 점검
+
+- 대상: herdr-timekit (TUI: src/extend/timekit.py, GUI: herdr-app/mods/herdr-timekit/main.js)
+- 방법: TUI 는 `Host.handle_key()` 에 read_key 가 돌려주는 것과 같은 키 문자열을 넣어 상태를 확인했다. 스크립트는 작업 환경(scratchpad)에 두었고 저장소는 건드리지 않았다. GUI 는 `on_key_down` 분기를 코드로 읽었다. 실제 키 입력은 하지 않았다. 검증 환경은 flat dock-grid 스냅샷(herdr_api 를 찾기 위해).
+- 관련 기존 테스트: `python -m unittest tests.test_help_keys tests.test_quit_confirm` → OK
+
+### 항목별 결과
+
+| 항목 | TUI | GUI |
+|---|---|---|
+| (1) Ctrl+Q → 확인, y 종료, 다른 키 취소 | 통과. 스크립트: `,y`→quit_requested=True, `,n`→취소(quit_asked=False, quit_requested=False). 근거: timekit.py:688-698 | 통과(도움말이 닫혀 있을 때). main.js:193 → `askClose()`. **불일치:** 도움말이 열린 동안 Ctrl+Q 는 무시된다 (main.js:188-190 이 193 보다 먼저 return). TUI 도 같다 (스크립트: `,` → 도움말 유지, 확인 창 없음; timekit.py:693-696 이 697 보다 먼저 return). 기준과 다르므로 결정 필요 |
+| (2) Ctrl+H 로 도움말 열림, 닫히지 않음 | 통과. 스크립트: ``→도움말 열림, `,`→여전히 열림. 근거: timekit.py:706-708 (BS = Ctrl+H, 입력 줄 밖에서만) | 통과(코드). main.js:192 열기, main.js:188-190 에서 도움말이 열린 동안 Ctrl+H 는 무시되어 닫히지 않음 |
+| (3) Esc 는 도움말·대화상자·목록만 닫음 | 통과. 스크립트: `,`→도움말 닫힘, `` 단독→아무 동작 없음, `w,`→세계 시간 입력 취소(목록 입력). 근거: timekit.py:693-696, 599-600 | 통과(코드). main.js:189 는 도움말이 열린 때만 Esc 로 닫음. `closeOverlay` 는 import 만 하고 쓰지 않음(main.js:7) |
+| (4) GUI ✕ 와 Ctrl+Q 가 같은 확인 창 | 해당 없음(TUI) | 통과(코드). ✕: main.js:202-203 → `askClose()`, Ctrl+Q: main.js:193 → `askClose()`, 같은 함수(main.js:37). 단 (1) 의 도움말 열림 예외는 같다 |
+| Ctrl+C | 통과. 스크립트: `` → 상태 변화 없음 (종료 신호 대신 키로 받음, timekit.py:842 ISIG 끔). 근거: test_help_keys 의 Ctrl+C 테스트 | 해당 없음 |
+
+### 판정
+
+- 통과: TUI (1)(2)(3), GUI (2)(3) 코드 확인, GUI (4) 코드 확인, Ctrl+C.
+- 기준 불일치: 도움말이 열린 상태에서 Ctrl+Q 가 무시된다 (TUI timekit.py:693-697, GUI main.js:188-193). "Ctrl+Q 는 확인 창"이라는 기준과 다르다. 코드를 고치지 않았다. 어느 쪽이 맞는지 정해야 한다.
+- 해당 없음: TUI (4).
+
+### 미검증 (직접 눌러 확인 필요)
+
+- GUI: 실제 Ctrl+Q 입력, 확인 창의 Enter·Esc 동작, ✕ 클릭, 도움말 패널의 표시.
+- TUI (Windows): msvcrt 로 Esc 와 Ctrl+C 가 실제로 어떻게 들어오는지.
+- TUI (POSIX): 단독 Esc 와 방향키 시퀀스 구분 (timekit 은 읽기 함수를 tetris 와 따로 쓰므로 별도 확인).
+
+## 2026-12-10 문제 수정과 재테스트
+
+### 수정: import 실패 (dock_layout, herdr_api) — dock-grid 패키지 이름 수정 후 재확인
+- dock-grid 의 패키지가 `dockgrid_core`, `dockgrid_extend` 로 바뀌어 있었다.
+- 고친 파일: `src/extend/timekit.py:33-36` — `from dockgrid_extend import herdr_api`, `from dockgrid_core import dock_layout as dock`
+- 재테스트 (실제 환경, 가짜 herdr 없음): `python -m unittest discover -s tests` → 63 실행, OK (이전 실제 환경 결과: ERROR 6)
+- `herdr-app check herdr-app/mods/herdr-timekit` → passed
+- 진입점: `python src/timekit.py --help` → 정상 출력
+
+## 2026-12-10 전체 테스트 실행
+
+- 실행 명령:
+  - Python: `timeout 120 python -X utf8 -m unittest discover -s tests`
+  - herdr-app 모드: `herdr-app check <mods 경로>`
+  - JS: `node --check` (ESM 문법: 각 파일을 .mjs 사본으로 복사해 검사)
+  - Rust: 해당 없음 (Cargo.toml 없음)
+- 기준: 작업 트리의 현재 코드, 실제 환경 (가짜 herdr 없음)
+
+### 결과
+
+| 항목 | 명령 | 결과 |
+|---|---|---|
+| Python 단위 테스트 | unittest discover (timeout 120) | 통과: 63 실행, OK, 0.38초 |
+| herdr-app check | `herdr-app check herdr-app/mods/herdr-timekit` | 통과 (check passed) |
+| node --check | core.js, main.js | 통과 2/2 |
+| Rust | cargo test | 해당 없음 |
+
+- 실패: 없음.
+
+## 2026-12-10 진입점 이동: src/timekit.py → src/extend/timekit.py
+
+### 이동 이유
+- 진입점(main), 패널 화면, 키 입력, 시스템 시간, 파일 읽기와 쓰기, herdr 호출은 모두 바깥과 맞닿으므로 extend 에 둔다. 남아 있던 루트의 `src/timekit.py` 는 extend 로 가는 얇은 래퍼였다. 래퍼를 없애고 `extend/timekit.py` 가 직접 진입점이 되도록 했다.
+- 동작은 그대로다. 진입점에서 `src/` 를 import 경로에 넣는 줄을 추가했다 (tetris 와 같은 방식).
+- 호스트를 띄우는 명령(`host_command`)은 `__file__` 을 그대로 쓰므로 이제 `src/extend/timekit.py` 를 가리킨다.
+
+### 고친 파일
+- `src/extend/timekit.py`: 진입점 직접 실행용 `sys.path` 줄 추가, `host_command` 가 `__file__` 을 쓰도록 변경
+- `src/timekit.py`: 삭제 (래퍼)
+- `herdr-plugin.toml`: 명령 20개의 경로 `src/timekit.py` → `src/extend/timekit.py`
+- `scripts/open-plugin.bat`: `python -X utf8 "src\extend	imekit.py" host`
+- `herdr-app/mods/herdr-timekit/main.js`: `TK` 경로와 주석을 `src/extend/timekit.py` 로
+- `docs/usage.md`, `docs/usage.ko.md`, `docs/development.md`: 명령 예시 경로
+
+### 결과 (2026-12-10, 실제 환경)
+| 항목 | 명령 | 결과 |
+|---|---|---|
+| 단위 테스트 | `timeout 120 python -X utf8 -m unittest discover -s tests` | 통과: 63 실행, OK |
+| herdr-app check | `herdr-app check herdr-app/mods/herdr-timekit` | 통과 (check passed) |
+| --help | `python -X utf8 src/extend/timekit.py --help` | 통과 (exit 0) |
+| 짧은 실행 | `python -X utf8 src/extend/timekit.py world-times` | 통과 (시간대별 한 줄, exit 0) |
+| 호스트 실행 경로 | `host_command(...)` | `...\src\extend	imekit.py` 로 나옴 |
+
+### 남은 것 (수정하지 않음)
+- `docs/improvements.md` 의 줄 번호 참조(`src/timekit.py:807-817` 등)는 이전 파일의 줄 번호라 이번 이동과 무관하게 이미 어긋나 있다. 고치지 않았다.
+
+## 2026-12-10 문서 업데이트 (현재 상태 반영)
+
+### 기준
+- 파일 구조: `src/timekit.py`, `holiday_source.py`, `i18n.py`, `intro.py`, `grid_path.py` → `src/extend/`. 개발 문서의 트리를 `core/`, `extend/`, `locales/` 로 다시 그렸다.
+- 줄 번호: `docs/improvements.md` 의 `src/timekit.py:줄` 을 현재 `src/extend/timekit.py` 기준으로 바꿨다. 줄 번호는 함수 정의 줄(`ast`로 확인)을 기준으로 했다.
+  - `change_box_style` 656-672, `remove_last_zone` 636-654, `cmd_world` 922-976, `save_config` 893-908, `State.write` 201-207, `Host.refresh_holidays` 의 `log` 498-500, `_zone_index` 868-879, `resolve_zone` 882-890, 명령줄 호출 937, `add_zone` 의 `resolve_zone` 호출 614
+  - 외부 herdr-dock-grid 참조도 새 위치로 맞췄다: `src/dockgrid_extend/herdr_api.py` 의 `cli()` 51, `installed_plugin_path()` 162.
+- 키: 이미 `Ctrl+Q`, `Ctrl+H`, `Esc`, `Ctrl+C` 기준으로 맞춰져 있었고, 바꿀 옛 표기는 없었다.
+- 버전: 문서에 플러그인 버전 표기가 없다. 매니페스트 0.6.2 와 어긋나는 곳 없음.
+- `docs/improvements.md` 의 "→ 완료" 표기와 작성 기준 날짜(2026-10-22)는 역사 기록이라 그대로 두었다. `docs/todo.md` 는 건드리지 않았다.
+- `improvements.md` 의 "합계 35개" 는 `test_timekit.py` 와 `test_holiday_source.py` 두 파일의 합계(실행으로 확인: 35)라 그대로 두었다.
+
+### 고친 파일
+- docs/architecture.md: 휴일 모듈 경로 `src/extend/holiday_source.py`
+- docs/development.md: 파일 트리(core/extend/locales), 명령 경로는 이전 단계에서 이미 맞춤
+- docs/improvements.md: 파일 경로, 줄 번호, dock-grid 참조(`dockgrid_extend/herdr_api.py`, `dockgrid_core.dock_layout`)
+- docs/usage.md, docs/usage.ko.md: 명령 경로는 이전 단계에서 이미 맞춤 (이번 확인에서 diff 로 확인)
+
+### 확인
+- 옛 경로(`src/timekit.py`, `src/holiday_source.py` 등)가 README/docs 에 남지 않았다 (todo.md 제외).
+
+## 2026-12-10 운영체제별 문서 정리
+
+### 기준
+- 명령: `herdr-plugin.toml` 과 같이 Windows 는 `python`, Linux/macOS 는 `python3`. 코드 블록의 실행 예시는 OS 별 두 줄로 나눴다 (`# Windows` / `# Linux / macOS`).
+- 키: 확인 방식을 "확인"(단위 테스트나 Windows 실행), "코드"(소스만 읽음), "미검증"(그 시스템에서 확인하지 않음)으로 구분해 적었다.
+- 코드는 고치지 않았다.
+
+### 코드에서 확인한 OS 차이
+- tetris POSIX: `TerminalMode` 가 ISIG 를 끄지 않아 Ctrl+C 가 SIGINT 로 전달되고 KeyboardInterrupt 로 끝난다 (처리 없음). Windows 는 `` 을 키로 받아 무시한다. 기준("Ctrl+C 로 종료하지 않음")과 POSIX 에서 다르다 → 문서에 "미검증 + 기준과 다름"으로 적었다.
+- timekit: POSIX 는 ISIG 를 꺼서 Ctrl+C 를 키로 받는다. Windows Backspace 는 `` 이라 Ctrl+H 와 같은 코드다 (입력 줄 밖에서는 도움말이 열린다, msvcrt 동작에 근거한 코드 읽기).
+- GUI: gpui-kit 설명에 따르면 플랫폼 수식키는 `cmd` 로 표기되고, Ctrl 은 모든 OS 에서 `ctrl-` 이다. macOS 에서도 Ctrl 을 쓴다 (실행 미검증).
+- Ctrl+T(tetris): macOS 에서 SIGINFO 로 가로챌 수 있다 (기존 문서의 미검증 항목 유지).
+
+### 고친 파일
+- herdr-tetris/README.md, README.ko.md: 직접 실행 명령을 Windows / Linux·macOS 로 나눔
+- herdr-tetris/docs/status.md, status.ko.md, testing.md, testing.ko.md, usage.md, usage.ko.md: 실행 예시를 OS 별로 나눔
+- herdr-tetris/docs/usage.md, usage.ko.md: "운영체제별 차이" 절 추가
+- herdr-timekit/docs/development.md: 실행 예시를 OS 별로 나눔
+- herdr-timekit/docs/usage.md, usage.ko.md: 실행 예시를 OS 별로 나눔, "운영체제별 차이" 절 추가
+
+### 다른 저장소 (herdr-dock-grid) 에서 고친 파일
+- README.de.md, README.es.md, README.fr.md, README.ja.md: 51-52행. "자기 복사본 src/dock_layout.py" 설명을 현재 구조로 바꿈 (`dockgrid_core.dock_layout`, `dockgrid_extend.herdr_api` 를 링크된 `src/` 에서 가져온다, 자기 복사본은 없다, 링크되지 않으면 플러그인이 안내와 함께 종료한다). 1·15행의 `dockgrid_core/dock_layout.py` 표기는 원래 맞았다.
+- 참고: dock-grid 의 README 파일들은 이 작업 전부터 수정 상태(M)였다. 이 작업은 그 위에 두 줄씩만 바꿨다.
+
+### 확인
+- README/docs 에 남은 옛 `python src/...` 단독 예시: 없음 (fence 안과 README 인라인 모두 OS 별 표기).
+- `src/dock_layout.py` 표기: dock-grid 의 네 README 에서 0건.
+- 키 확인 결과: 단위 테스트로 확인된 항목만 "확인"으로 적었다. 나머지는 코드 읽기나 미검증으로 표시했다.
+
+## 2026-12-10 공용 인트로 사용 (herdr-dock-grid)
+정정: 이 절의 공용 인트로 적용은 취소되었다. 인트로는 각 플러그인이 자기 `src/extend/intro.py` 를 쓴다 (아래 내용은 당시 기록).
+
+### 바꾼 내용
+- 인트로 복사본을 없앴다. `src/extend/intro.py` 를 지웠다 (`git rm -f`, 스테이징된 삭제).
+- `src/extend/timekit.py`: `INTRO_SCRIPT` 를 `os.path.join(grid_path.grid_src, "dockgrid_extend", "intro.py")` 로 바꿨다. `grid_path` 가 찾은 herdr-dock-grid 의 `src/` 를 쓴다.
+- `docs/development.md`: 트리의 `intro.py` 표기를 공용 파일 위치로 바꿨다.
+- 공용 파일 `herdr-dock-grid/src/dockgrid_extend/intro.py` 는 이미 있었고, `herdr-stockpulse` 의 기준 파일(커밋된 `src/intro.py`, 현재 `src/extend/intro.py` 는 스테이징된 이름 변경)과 바이트 단위로 같았다. 새로 복사하지 않았다.
+
+### 결과 (2026-12-10)
+| 항목 | 명령 | 결과 |
+|---|---|---|
+| 단위 테스트 | `timeout 120 python -X utf8 -m unittest discover -s tests` | 통과: 63 실행, OK |
+| herdr-app check | `herdr-app check herdr-app/mods/herdr-timekit` | 통과 (check passed) |
+| 진입점 | `python -X utf8 src/extend/timekit.py --help` | 통과 (exit 0) |
+| INTRO_SCRIPT 경로 | `INTRO_SCRIPT` 값과 파일 존재 확인 | `C:\workpp\herdr-dock-grid\src\dockgrid_extend\intro.py`, 존재함 |
+| 공용 인트로 실행 | `python dockgrid_extend/intro.py < /dev/null` | 상자 출력, exit 0 |
+
+### 남은 것 (이 작업 범위 밖)
+- `herdr-dock-grid/src/dockgrid_extend/intro.py` 는 아직 git 에 추가되지 않은 파일이다 (`??`). dock-grid 쪽에서 커밋해야 한다.
+- `herdr-stockpulse/tools/sync_dock_intro.py` 는 `src/intro.py` 와 옛 플러그인 목록을 본다. 지금은 복사 대상이 없으므로 이 도구는 더 쓰지 않는 것이 맞다 (삭제 여부는 결정 필요).
+- 다른 플러그인(radio, feedbag, simple-git, stockpulse, tetris)의 `src/` 에는 `intro.py` 가 없었다. 이들이 인트로를 쓰는지는 이번에 확인하지 않았다.
+
+## 2026-12-10 재테스트 회차 (인트로 위치 정리 후)
+
+- 명령:
+  - 단위 테스트: `timeout 120 python -X utf8 -m unittest discover -s tests`
+  - herdr-app 모드: `herdr-app check <mods 경로>`
+  - 인트로 실행: `timeout 10 python -X utf8 src/extend/intro.py < /dev/null` (exit 124 또는 0 이면 정상)
+
+### 항목별 결과
+| 항목 | 결과 |
+|---|---|
+| 단위 테스트 | 통과: 63 실행, OK (0.27초) |
+| herdr-app check (`herdr-app/mods/herdr-timekit`) | 통과 (check passed) |
+| 플러그인 자체 인트로 `src/extend/intro.py` (10초) | 통과: exit 0 |
+정정: 이 회차에 있던 '공용 인트로 실행 실패' 항목은 취소되었다. 인트로는 플러그인 자체 `src/extend/intro.py` 를 쓰며, 그 실행은 exit 0 으로 통과했다.
+
+### 상태 확인 (이 회차 시작 시)
+- 지난 회차(인트로 공용화)와 달라져 있었다. 이 회차 전에 `src/extend/timekit.py` 와 `src/extend/intro.py` 가 다시 쓰였고 (22:53), `src/extend/timekit.py` 의 `INTRO_SCRIPT` 가 다시 `os.path.join(os.path.dirname(os.path.abspath(__file__)), "intro.py")` 로 돌아가 있었다. 원래 `src/intro.py` 는 삭제 상태(` D`)다.
+- herdr-dock-grid 의 `src/dockgrid_extend/intro.py` 도 지금은 없다 (dock-grid 의 `git status` 에도 `??` 항목이 없다).
+- 이 변경은 이 회차가 한 것이 아니다. 코드는 고치지 않았다.
+
+### 실패 원인과 위치
+정정: 위 '공용 인트로 실행 실패' 원인은 취소된 항목이라 삭제한다. 인트로 파일은 플러그인 자체 `src/extend/intro.py` 다.
+
+### 결론
+- 정정: 현재 코드 기준으로 단위 테스트와 herdr-app check 는 통과하고, 인트로는 플러그인 자체 `src/extend/intro.py` 가 통과한다. 공용 인트로 항목은 취소되었다.
+
+## 2026-12-10 회차 (인트로 정정 후 재테스트)
+
+- 명령:
+  - 단위 테스트: `timeout 120 python -X utf8 -m unittest discover -s tests`
+  - herdr-app 모드: `herdr-app check herdr-app/mods/herdr-timekit`
+  - 인트로: `timeout 10 python -X utf8 src/extend/intro.py < /dev/null` (exit 124 또는 0 이면 정상)
+
+### 항목별 결과
+| 항목 | 결과 |
+|---|---|
+| 단위 테스트 | 통과: 63 실행, OK (0.27초) |
+| herdr-app check | 통과 (check passed) |
+| 인트로 `src/extend/intro.py` (플러그인 자체, 10초) | 통과: exit 0 |
+
+- 실패: 없음. 공용 인트로 항목은 취소되어 이 회차에서 실행하지 않았다.
+=====================================================================
+mod 구조 맞춤 회차 (herdr-app/mods -> mods/)
+날짜: 2026-12-11 00:10
+기준: herdr-ai-feedbag/mods/herdr-ai-feedbag/
+커밋·push: 없음.
+
+옮긴 목록 (git mv, 디렉터리 단위)
+  herdr-app/mods/herdr-timekit/  ->  mods/herdr-timekit/
+    core.js            (미추적 파일, 디렉터리와 함께 이동)
+    gpui-kit.d.ts      (추적 중, 생성 파일)
+    icon.svg
+    jsconfig.json      (추적 중, 생성 파일)
+    main.js            (작업 트리의 미커밋 변경 유지)
+    mod.json
+    tab-clock.svg, tab-globe.svg, tab-hash.svg, tab-timer.svg   (main.js 가 쓰지 않는 파일, 이동만 했다)
+  빈 herdr-app/ 디렉터리는 지웠다.
+
+새로 만든 파일
+  - mods/herdr-timekit/RECIPE.md (ai-feedbag 양식: What you see, How it behaves, Keys, Built from, Install, Watch out, Check, Done when)
+
+바꾼 파일
+  - mods/herdr-timekit/mod.json: overlay 를 popup 에서 window 로, key "herdr-timekit" 을 추가했다. width 360, height 420 은 그대로. place none, palette mod.open 항목 그대로.
+  - .gitignore: herdr-app/mods/*/gpui-kit.d.ts, jsconfig.json 을 mods/*/... 로 바꿨다 (기준 .gitignore 와 같은 형식).
+  - herdr-app 경로 참조: 저장소 안에는 코드·plugin.toml·문서에 herdr-app/mods 경로 참조가 없었다 (docs/test.log 의 옛 기록만 남음). main.js 의 svg("mods/herdr-timekit/icon.svg") 와 TK 경로는 그대로 맞는다.
+  - 설치 junction (저장소 밖): %USERPROFILE%\.config\herdr-app\mods\herdr-timekit 을 C:\work\app\herdr-timekit\herdr-app\mods\herdr-timekit 에서 C:\work\app\herdr-timekit\mods\herdr-timekit 로 다시 연결했다 (링크만 지움 -> 새 junction).
+
+만들지 않은 파일
+  - mods/herdr-timekit/preview.png: 미작성. 이 환경에서 herdr-app 창을 캡처할 수 없다. 캡처를 만든 뒤 1600x1000 cover 형식으로 넣으면 된다.
+
+결과
+  - herdr-app check mods/herdr-timekit           : 통과 ("check passed: mods/herdr-timekit"). 경고 1줄: 예약되지 않은 타이머 작업 (herdr_shell scheduler). 체크는 통과.
+  - timeout 120 python -X utf8 -m unittest discover -s tests : 통과. Ran 63 tests, OK
+  - node --check (ESM 이라 .mjs 사본으로 검사) core.js, main.js : 통과
+  - 옛 경로 남은 참조 검색 (py/js/bat/toml): 없음
+
+남김 (역사 기록)
+  - docs/test.log 의 이전 회차 기록에 있는 herdr-app/mods/herdr-timekit 경로는 그대로 둔다.
+
+=====================================================================
+preview.png 회차 (mods/herdr-timekit/preview.png)
+날짜: 2026-12-11 00:15
+커밋·push: 없음.
+
+캡처 방법
+  - herdr-app do mod.open --name herdr-timekit 로 창을 띄운 뒤 herdr-app shot <file.png> 로 창 프레임을 저장했다 (1920x1032).
+  - 첫 캡처에는 다른 작업자의 timekit 창이 겹쳐 있었다. 다음 캡처에서 겹침이 없어졌고, 그 프레임(tk_window2.png)에서 창 영역만 잘라 썼다.
+  - 잘라낸 영역은 창 안쪽 (786,304)-(1137,731) 이고, 모서리는 창과 같은 둥근 마스크로 깎았다. 배경 조각이 들어가지 않도록 여백을 조금 줄였다.
+
+만든 방법
+  - 1600x1000 RGB. 배경은 위에서 아래로 어두운 그라데이션 (herdr-tetris 와 같은 cover 형식).
+  - 좌측: 밝은 둥근 패널 (60,100)-(940,900) 안에 캡처를 1.7 배로 키워 가운데에 놓았다.
+  - 우측: 제목 "herdr-timekit", 설명 한 줄 "Clock, timer, counter and world times in a herdr window." (560 px 폭에서 두 줄로 감쌌다), 태그 칩 Clock, Timer, Counter, World, herdr mod.
+  - 도구: Pillow (PIL). 글꼴은 Arial, Arial Bold.
+
+크기 확인
+  - PNG 시그니처 OK, IHDR 1600 x 1000
+  - file: PNG image data, 1600 x 1000, 8-bit/color RGB, non-interlaced
+  - 바이트: 108166
+
+기타
+  - RECIPE.md 맨 위에 ![herdr-timekit](preview.png) 를 넣었다.
+  - herdr-app check mods/herdr-timekit: 통과 (preview 추가는 check 에 영향 없음).
+
+주의 (창 상태, 이 저장소 밖)
+  - 캡처 뒤 mod.open 토글로 창을 닫으려 했다. 응답은 ok 였지만 herdr-app status 의 overlays 에 herdr-timekit 이 두 개 보인다.
+  - 화면에는 내 창(왼쪽 위, 시계 탭)과 다른 작업자(dev1)가 연 timekit 창(오른쪽 아래)이 같이 떠 있다. 다른 작업자의 창은 닫지 않았다.
+  - 창을 정리하려면 사용자가 필요한 창만 닫으면 된다.

@@ -12,9 +12,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
 os.environ.setdefault("HERDR_TIMEKIT_LANG", "en")
 
-import timekit  # noqa: E402
-
-
+from extend import timekit  # noqa: E402
 def world_args(config_dir, action, value=None):
     return types.SimpleNamespace(config=config_dir, action=action, value=value)
 

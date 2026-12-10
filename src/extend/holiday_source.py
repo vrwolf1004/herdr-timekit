@@ -10,48 +10,23 @@ import json
 import os
 import urllib.request
 
+from core import holidays as core_holidays
+from core.holidays import (  # noqa: F401  (hs.<이름> 으로 쓰는 것을 다시 내보낸다)
+    COUNTRY_BY_LANGUAGE,
+    DEFAULT_COUNTRY,
+    DEFAULT_EMOJI,
+    EMOJI_RULES,
+    WINDOW_YEARS,
+    REFRESH_AFTER_YEARS,
+    country_for_language,
+    emoji_for,
+    parse_year,
+    needs_refresh,
+)
+
 API = "https://date.nager.at/api/v3/PublicHolidays/{year}/{country}"
-WINDOW_YEARS = 5
-REFRESH_AFTER_YEARS = 4  # 시작 연도 + 4 = 5년째에 다시 받는다
 TIMEOUT_SECONDS = 10
 CACHE_FILE = "holidays-cache.json"
-DEFAULT_COUNTRY = "US"
-COUNTRY_BY_LANGUAGE = {"ko": "KR", "ja": "JP", "ru": "RU", "fr": "FR", "de": "DE", "es": "ES", "en": "US"}
-DEFAULT_EMOJI = "🎉"
-# 이름에 이 낱말이 있으면 이모지를 쓴다. 번들 holidays.json 의 항목이 있으면 그쪽 이모지가 우선한다.
-EMOJI_RULES = [
-    ("Lunar New Year", "🧧"), ("설날", "🧧"),
-    ("Chuseok", "🌕"), ("추석", "🌕"),
-    ("Christmas", "🎄"), ("크리스마스", "🎄"),
-]
-
-
-def country_for_language(language):
-    return COUNTRY_BY_LANGUAGE.get(language, DEFAULT_COUNTRY)
-
-
-def emoji_for(name_en, name_local):
-    for keyword, emoji in EMOJI_RULES:
-        if keyword in name_en or keyword in name_local:
-            return emoji
-    return DEFAULT_EMOJI
-
-
-def parse_year(payload):
-    """API 응답(목록)을 날짜 → 항목 사전으로 바꾼다. 날짜가 없는 항목은 건너뛴다."""
-    entries = {}
-    for item in payload:
-        if not isinstance(item, dict) or not isinstance(item.get("date"), str):
-            continue
-        name_en = item.get("name") or item.get("localName") or ""
-        name_local = item.get("localName") or name_en
-        entries[item["date"]] = {
-            "date": item["date"],
-            "emoji": emoji_for(name_en, name_local),
-            "name": name_local,
-            "name_en": name_en,
-        }
-    return entries
 
 
 def fetch_year(year, country, opener=urllib.request.urlopen):
@@ -64,24 +39,8 @@ def fetch_year(year, country, opener=urllib.request.urlopen):
         return None
 
 
-def needs_refresh(cache, country, now_year):
-    if not isinstance(cache, dict) or cache.get("country") != country:
-        return True
-    start = cache.get("start")
-    if not isinstance(start, int):
-        return True
-    return now_year < start or now_year - start >= REFRESH_AFTER_YEARS
-
-
 def refresh(country, now_year, fetch=fetch_year):
-    """now_year 부터 WINDOW_YEARS 년치를 받는다. 한 해라도 못 받으면 None (예전 캐시를 유지하기 위해)."""
-    entries = {}
-    for year in range(now_year, now_year + WINDOW_YEARS):
-        got = fetch(year, country)
-        if got is None:
-            return None
-        entries.update(got)
-    return {"country": country, "start": now_year, "entries": entries}
+    return core_holidays.refresh(country, now_year, fetch)
 
 
 def load_cache(path):

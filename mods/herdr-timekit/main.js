@@ -1,12 +1,13 @@
 // herdr-app view for herdr-timekit: local time and date, refreshed every second, plus the counter, timer and
-// world-clock controls. The buttons run src/timekit.py (same commands as the plugin's actions); the counter and timer
+// world-clock controls. The buttons run src/extend/timekit.py (same commands as the plugin's actions); the counter and timer
 // values are read from the plugin's state files and worked out from their timestamps.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { exec, readTextFile, theme, props, openOverlay, closeOverlay } from "herdr";
+import * as core from "./core.js";
 
-const TK = "C:/work/app/herdr-timekit/src/timekit.py";
+const TK = "C:/work/app/herdr-timekit/src/extend/timekit.py";
 
 // Colours from the web design (the gradient is approximated with its blue stop: mods take solid colours).
 const C = {
@@ -17,33 +18,6 @@ const C = {
 // Icons from herdr-app's shared icon folder (~/.config/herdr-app/icons).
 const TAB_ICON = { clock: "icons/lucide/clock.svg", timer: "icons/lucide/timer.svg", counter: "icons/lucide/hash.svg", world: "icons/lucide/globe.svg" };
 
-// Country code for the flag of each time zone the list is likely to hold; others show a globe.
-const COUNTRY = {
-  "Asia/Seoul": "KR", "Asia/Tokyo": "JP", "Asia/Shanghai": "CN", "Asia/Hong_Kong": "HK", "Asia/Taipei": "TW",
-  "Asia/Singapore": "SG", "Asia/Kolkata": "IN", "Asia/Dubai": "AE", "Europe/London": "GB", "Europe/Paris": "FR",
-  "Europe/Berlin": "DE", "Europe/Madrid": "ES", "Europe/Rome": "IT", "Europe/Moscow": "RU", "America/New_York": "US",
-  "America/Chicago": "US", "America/Denver": "US", "America/Los_Angeles": "US", "America/Toronto": "CA",
-  "America/Sao_Paulo": "BR", "Australia/Sydney": "AU", "Pacific/Auckland": "NZ",
-};
-const flag = (zone) => {
-  const code = COUNTRY[zone];
-  if (!code) return "\uD83C\uDF10"; // globe
-  return [...code].map((c) => String.fromCodePoint(0x1F1E6 + c.charCodeAt(0) - 65)).join("");
-};
-
-const pad = (n) => String(n).padStart(2, "0");
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-// Same format as timekit.py format_seconds: M:SS, or H:MM:SS from one hour up.
-function fmtSeconds(seconds) {
-  const s = Math.floor(seconds);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
-}
-
 // Runs a timekit.py command and reports the first line of its output or error.
 function talk(cmd, cx, label, args = []) {
   this.status = label + "…";
@@ -52,10 +26,7 @@ function talk(cmd, cx, label, args = []) {
     const r = await exec("python", ["-X", "utf8", TK, cmd, ...args], { timeout: 15000 }).catch((e) => ({ stderr: String(e) }));
     const err = (r.stderr ?? "").trim();
     const out = (r.stdout ?? "").trim();
-    if (cmd === "world-times" && !err) this.worlds = out ? out.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
-      const [zone, city, clock] = l.split("\t");
-      return { zone, city, clock };
-    }) : [];
+    if (cmd === "world-times" && !err) this.worlds = core.parseWorldTimes(out);
     this.status = err ? "error: " + err.split("\n")[0] : label + " done";
     cx.notify();
     // a world-add, world-remove or world-clear changed the list: read it again so the tab shows the saved list
@@ -130,26 +101,14 @@ export default class PluginView extends View {
     this.timer = await read("timer.json");
   }
 
-  counterText() {
-    const c = this.counter;
-    if (!c || typeof c.value !== "number") return "0";
-    const now = Date.now() / 1000;
-    return String(Math.floor(c.started_at == null ? c.value : c.value + (now - c.started_at)));
-  }
+  counterText() { return core.counterText(this.counter, Date.now() / 1000); }
 
-  timerText() {
-    const t = this.timer;
-    if (!t || !["idle", "running", "paused", "done"].includes(t.status)) return "--:--";
-    if (t.status === "done") return "done";
-    if (t.status === "running") return "▶ " + fmtSeconds(Math.max(0, t.end_at - Date.now() / 1000));
-    if (t.status === "paused") return "|| " + fmtSeconds(t.remaining);
-    return fmtSeconds(t.remaining);
-  }
+  timerText() { return core.timerText(this.timer, Date.now() / 1000); }
 
   render(cx) {
     const d = this.now;
-    const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    const date = `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${pad(d.getDate())}`;
+    const time = core.clockText(d);
+    const date = core.dateText(d);
 
     // Buttons: primary (blue, white text) for Start and Refresh, the rest white translucent with a thin border.
     const btn = (id, label, onClick, primary = false) => div().id(id).flex_1().h(40).flex().items_center().justify_center().rounded(12)
@@ -201,7 +160,7 @@ export default class PluginView extends View {
           .children(this.worlds == null ? [div().text_size(12).text_color(C.muted).child("Loading…")]
             : this.worlds.length ? this.worlds.map((w, i) => h_flex().h(52).px(12).gap(10).items_center().rounded(14)
                 .bg(C.card).border(1).border_color(C.line)
-                .child(div().text_size(18).child(flag(w.zone)))
+                .child(div().text_size(18).child(core.flagOf(w.zone)))
                 .child(div().flex_1().min_w(150).text_size(14).font_semibold().text_color(C.ink).truncate().child(w.city))
                 .child(div().text_size(14).text_color(C.muted).font_family("JetBrains Mono").child(w.clock))
                 .child(div().id("herdr-timekit-world-remove-" + i).w(28).h(28).rounded(8).flex().items_center().justify_center()
@@ -226,12 +185,12 @@ export default class PluginView extends View {
       .id("herdr-timekit")
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
+        if (e.keystroke === "ctrl-q") { this.helpOpen = false; cx.notify(); return askClose(); }
         if (this.helpOpen) {
           if (e.key === "escape") { this.helpOpen = false; cx.notify(); }
           return;
         }
         if (e.keystroke === "ctrl-h") return this.openHelp(cx);
-        if (e.keystroke === "ctrl-q") return askClose();
       })
       .w(360).h_full().min_h(0).overflow_hidden()
       .child(v_flex().flex_1().min_h(0).p(16).gap(14).rounded(30).overflow_hidden().bg(C.surface).shadow_lg()

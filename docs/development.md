@@ -13,28 +13,41 @@ herdr-timekit/
 │   ├── development.md          this file
 │   └── todo.md                 improvement list
 └── src/
-    ├── timekit.py              entry point: host loop, panel, commands
-    ├── i18n.py                 language choice and t(key, **values)
+    ├── core/                   pure logic, no screen, OS or herdr: clock, text layout, holidays, translation lookup
+    ├── extend/                 screen, keys, system time, files, network, herdr: timekit.py (entry point), i18n.py,
+    │                           holiday_source.py, grid_path.py, intro.py (this plugin's own dock intro)
     └── locales/<language>.json translated strings (en, ko, ru, fr, es, de, ja)
 ```
 
 ## Running locally
 
 ```sh
-python -X utf8 src/timekit.py --help
-python -X utf8 src/timekit.py world-list
+# Windows
+python -X utf8 src/extend/timekit.py --help
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py --help
+# Windows
+python -X utf8 src/extend/timekit.py world-list
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py world-list
 ```
 
 The host runs inside herdr's timekit pane. To restart it after a code change:
 
 ```sh
-python -X utf8 src/timekit.py stop
-python -X utf8 src/timekit.py ensure
+# Windows
+python -X utf8 src/extend/timekit.py stop
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py stop
+# Windows
+python -X utf8 src/extend/timekit.py ensure
+# Linux / macOS
+python3 -X utf8 src/extend/timekit.py ensure
 ```
 
 ## Adding a command
 
-1. Add the name to `choices` in `main()` in `src/timekit.py`, and map it to a function in `commands`.
+1. Add the name to `choices` in `main()` in `src/extend/timekit.py`, and map it to a function in `commands`.
 2. Implement the function. Use `t("key")` for every user-facing message.
 3. If herdr should run it, add an action in `herdr-plugin.toml`, one entry for Windows (`python`, id ending in `-windows`) and one for Linux/macOS (`python3`). herdr requires unique action ids and cannot pass arguments to actions.
 4. Document it in `docs/usage.md` and `docs/usage.ko.md`.
@@ -45,7 +58,7 @@ Every language file in `src/locales/` must have the same keys. Add the key to al
 
 ## Adding a clock box style
 
-Add an entry to `BOX_STYLES` in `src/timekit.py` with `corners` (top-left, top-right, bottom-left, bottom-right), `edge`, `side`, and `ornament`. Then document it in `docs/configuration.md`. The style is selectable from the panel with `b`.
+Add an entry to `BOX_STYLES` in `src/extend/timekit.py` with `corners` (top-left, top-right, bottom-left, bottom-right), `edge`, `side`, and `ornament`. Then document it in `docs/configuration.md`. The style is selectable from the panel with `b`.
 
 ## Holidays
 

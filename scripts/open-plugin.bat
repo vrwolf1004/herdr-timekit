@@ -20,7 +20,7 @@ exit /b 1
 
 :tui
 pushd "%~dp0.."
-python -X utf8 "src\timekit.py" host
+python -X utf8 "src\extend\timekit.py" host
 popd
 exit /b
 
