@@ -516,7 +516,7 @@ class Host:
         self.refresh_holidays(moment, config)
         mark = holiday_mark(moment, config, self.holidays)
         self.mark = mark
-        current = now_text(moment, config)
+        current = now_text(moment, config, t)
         if mark:
             current = f"{mark['emoji']} {current}"
         tokens = {
