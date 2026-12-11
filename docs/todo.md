@@ -9,6 +9,12 @@
 - [x] **휴일 데이터 항목 검증** (날짜는 실제 있는 YYYY-MM-DD, emoji·name 은 문자열이어야 함. 잘못된 항목은 건너뛰고 stderr 에 이유를 남김. `HolidayTest`)
   - 날짜 및 표시 필드 형식이 잘못된 항목은 후속 렌더링에서 실패할 수 있다. 로딩 시 형식을 검증하고 잘못된 항목에 대한 경고 및 테스트를 추가한다.
 
+## 결정 필요 (2026-12-11)
+
+- [x] **holiday_country 고정 시 언어 동작**: 결정(2026-12-11): 현재 규칙을 유지한다. 표시 언어의 나라와 휴일 나라가 다르면 영어 이름을 쓴다 (`src/core/holidays.py` 의 `holiday_label`, `src/extend/timekit.py` 의 휴일 표시 줄). 근거: `tests/test_holiday_label.py` 의 `test_english_when_language_country_differs`, `test_missing_country_uses_english`.
+  - 현재 근거: `tests/test_holiday_label.py` 의 `test_english_when_language_country_differs`, `test_missing_country_uses_english`.
+  - 확인 방법: `config.json` 에 `holiday_country` 를 `US` 로 두고 `lang` 을 `ko` 로 바꾼 뒤 휴일 줄이 영어로 나오는지 본다.
+
 ## 동작 확인
 
 - [ ] 상세 패널에서 실제 키 입력 확인: `t`, `r`, `c`, `+`, `-`, `0`, `w`, `x`
@@ -33,7 +39,8 @@
 - [ ] 추석 토요일(9/26) 대체공휴일 여부 공식 공지로 확인
 - [ ] 근로자의 날(5/1), 제헌절(7/17), 지방선거일(6/3) 포함 여부 결정
 - [ ] 설날 이모지 확정 (현재 🧧)
-- [ ] 휴일 이름을 7개 언어로 번역 — API 가 현지어(localName)와 영어 이름을 준다. 표시 언어와 국가 매핑(`COUNTRY_BY_LANGUAGE`)을 검토하고, 일본어·러시아어 등은 현지어 이름이 화면에 맞게 나오는지 확인해야 함.
+- [ ] 휴일 이름을 7개 언어로 번역 — 코드는 적용됨: 표시 언어의 나라(`COUNTRY_BY_LANGUAGE`)와 휴일 나라가 같으면 현지 이름, 아니면 영어 (`holiday_label`, `src/core/holidays.py`; 테스트 `tests/test_holiday_label.py` 7개). 현지 이름이 없으면 영어.
+  - 남은 확인: 일본어·러시아어 화면에서 현지 이름이 줄에 맞게 나오는지 실제 화면으로 본다. 규칙 결정은 위 "결정 필요" 절.
 
 ## 다국어
 
