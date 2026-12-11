@@ -17,6 +17,8 @@
   "config.error": "error de config",
   "box.am": "AM",
   "box.pm": "PM",
+  "now.clock": "{period} {hour}:{minute:02d}",
+  "now.full": "{date} {period} {hour}:{minute:02d}",
   "box.timer": "TEMPORIZADOR",
   "cli.none": "(ninguno)",
   "cli.error": "timekit: {message}",

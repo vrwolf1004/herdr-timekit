@@ -86,20 +86,17 @@ def timer_default_seconds(config):
     return DEFAULT_TIMER_SECONDS
 
 
-def now_text(moment, config):
-    """현재 시간 토큰. digital 형식 문자열."""
+def now_text(moment, config, translate):
+    """현재 시간 토큰. digital 형식 문자열. translate 는 t() 를 받는다 (core 는 i18n 을 직접 가져오지 않는다)."""
     style = config.get("now_style", DEFAULT_NOW_STYLE)
     if style not in NOW_STYLES:
         style = DEFAULT_NOW_STYLE
-    if style == "kor12":
-        period = "오전" if moment.hour < 12 else "오후"
-        return f"{period} {moment.hour % 12 or 12}:{moment.minute:02d}"
-    if style == "full_kor":
-        period = "오전" if moment.hour < 12 else "오후"
-        return f"{moment:%Y-%m-%d} {period} {moment.hour % 12 or 12}시 {moment.minute}분"
-    if style == "full_en":
-        period = "AM" if moment.hour < 12 else "PM"
-        return f"{moment:%Y-%m-%d} {period} {moment.hour % 12 or 12}:{moment.minute:02d}"
+    if style in ("kor12", "full_kor", "full_en"):
+        period = translate("box.am") if moment.hour < 12 else translate("box.pm")
+        hour = moment.hour % 12 or 12
+        if style == "kor12":
+            return translate("now.clock", period=period, hour=hour, minute=moment.minute)
+        return translate("now.full", date=f"{moment:%Y-%m-%d}", period=period, hour=hour, minute=moment.minute)
     return moment.strftime(NOW_STYLES[style])
 
 

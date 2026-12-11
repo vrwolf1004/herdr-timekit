@@ -17,6 +17,8 @@
   "config.error": "config error",
   "box.am": "AM",
   "box.pm": "PM",
+  "now.clock": "{period} {hour}:{minute:02d}",
+  "now.full": "{date} {period} {hour}:{minute:02d}",
   "box.timer": "TIMER",
   "cli.none": "(none)",
   "cli.error": "timekit: {message}",

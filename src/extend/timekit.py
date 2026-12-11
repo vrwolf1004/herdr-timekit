@@ -42,7 +42,7 @@ from extend import i18n
 from extend.i18n import t
 from core.text import display_width, dim_keys, pad_to, panel_row, center, PANEL_INNER  # noqa: F401  (다른 모듈이 timekit.<이름> 으로 쓰는 것도 있어 다시 내보낸다)
 from core.clock import format_seconds, timer_text, expire_timer, timer_start, counter_value, counter_toggle, timer_pause, timer_reset, timer_bar, timer_default_seconds, now_text, PROGRESS_WIDTH, DEFAULT_TIMER_SECONDS, TIMER_PRESETS, NOW_STYLES, DEFAULT_NOW_STYLE, TIMER_STATUS_TEXT  # noqa: F401  (다른 모듈이 timekit.<이름> 으로 쓰는 것도 있어 다시 내보낸다)
-from core.holidays import valid_holiday, holiday_mark  # noqa: F401  (다른 모듈이 timekit.<이름> 으로 쓰는 것도 있어 다시 내보낸다)
+from core.holidays import valid_holiday, holiday_mark, holiday_label  # noqa: F401  (다른 모듈이 timekit.<이름> 으로 쓰는 것도 있어 다시 내보낸다)
 
 # 입력줄에서 쓰는 제어 문자
 CR = chr(13)
@@ -463,6 +463,7 @@ class Host:
         self.config_error = None
         self.holidays = load_holidays()  # 번들 파일을 먼저 쓰고, 연도가 바뀌면 백그라운드에서 받아 바꾼다
         self.holiday_key = None
+        self.holiday_country = None  # 지금 휴일 목록의 나라 (현지 이름을 쓸지 정할 때 본다)
         self.input_mode = None
         self.input_text = ""
         self.notice = ""
@@ -493,6 +494,7 @@ class Host:
         if key == self.holiday_key:
             return
         self.holiday_key = key
+        self.holiday_country = country
         bundled = load_holidays()
 
         def log(message):
@@ -516,7 +518,7 @@ class Host:
         self.refresh_holidays(moment, config)
         mark = holiday_mark(moment, config, self.holidays)
         self.mark = mark
-        current = now_text(moment, config)
+        current = now_text(moment, config, t)
         if mark:
             current = f"{mark['emoji']} {current}"
         tokens = {
@@ -778,7 +780,7 @@ class Host:
             "╰" + "─" * inner + "╯",
         ]
         if self.mark:
-            name = self.mark["name"] if i18n.language() == "ko" else self.mark.get("name_en", self.mark["name"])
+            name = holiday_label(self.mark, i18n.language(), self.holiday_country)
             lines.append(f"  {t('holiday.label')}  {self.mark['emoji']} {name}")
         if self.input_mode:
             lines.append(f"  {t('world.prompt', value=self.input_text)}_")

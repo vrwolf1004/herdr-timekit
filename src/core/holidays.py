@@ -50,6 +50,14 @@ def country_for_language(language):
     return COUNTRY_BY_LANGUAGE.get(language, DEFAULT_COUNTRY)
 
 
+def holiday_label(entry, language, country):
+    """화면에 쓸 휴일 이름. 표시 언어의 나라 휴일이면 현지 이름, 아니면 영어 이름이다. 현지 이름이 없으면 영어로 대체한다."""
+    local = entry.get("name") or ""
+    if local and COUNTRY_BY_LANGUAGE.get(language) == country:
+        return local
+    return entry.get("name_en") or local
+
+
 def emoji_for(name_en, name_local):
     for keyword, emoji in EMOJI_RULES:
         if keyword in name_en or keyword in name_local:
@@ -64,7 +72,7 @@ def parse_year(payload):
         if not isinstance(item, dict) or not isinstance(item.get("date"), str):
             continue
         name_en = item.get("name") or item.get("localName") or ""
-        name_local = item.get("localName") or name_en
+        name_local = item.get("localName") or name_en  # 현지 이름이 없으면 영어 이름 (holiday_label 이 이 값을 쓴다)
         entries[item["date"]] = {
             "date": item["date"],
             "emoji": emoji_for(name_en, name_local),
